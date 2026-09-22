@@ -305,8 +305,8 @@ func TestOIDCAndKubernetesRolesControlDefaultPolicy(t *testing.T) {
 	if !ok {
 		t.Fatal("Kubernetes role was not reconciled")
 	}
-	if got := boolField(t, kube, "token_no_default_policy"); !got {
-		t.Fatal("Kubernetes role token_no_default_policy = false, want true")
+	if got := boolField(t, kube, "token_no_default_policy"); got {
+		t.Fatal("Kubernetes role token_no_default_policy = true, want false")
 	}
 	assertEmptyPolicies(t, kube)
 }

@@ -599,7 +599,7 @@ func Reconcile(ctx context.Context, c vault.Client, d *config.Document, bootstra
 				"audience":                         role.Audience,
 				"alias_name_source":                "serviceaccount_name",
 				"token_policies":                   []string{},
-				"token_no_default_policy":          true,
+				"token_no_default_policy":          false,
 				"token_ttl":                        sec,
 				"token_max_ttl":                    sec,
 				"token_explicit_max_ttl":           sec,

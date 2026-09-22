@@ -70,10 +70,10 @@ deployment values are:
 - projected token file: `/var/run/secrets/vao/token`
 
 The role must bind exactly to the operator ServiceAccount, use a short token TTL and
-explicit maximum TTL, and set `token_no_default_policy=true`. Attach a separate,
-least-privilege administrator policy. It may grant only the control-plane reads and
-writes needed by the configured auth mounts, policies, and identities. It must not
-grant KV data or metadata access, OIDC Configuration writes, broad `sys/mounts`
+explicit maximum TTL. Attach a separate, least-privilege administrator policy.
+It may grant only the control-plane reads and writes needed by the configured
+auth mounts, policies, and identities. It must not grant KV data or metadata
+access, OIDC Configuration writes, broad `sys/mounts`
 mutation, a VAO-managed `vao-*` policy, or a root/static long-lived token. The
 complete endpoint list and the constrained OIDC tune stanza are in [the bootstrap
 section of the specification](../spec.md#112-bootstrap-authentication-and-privileges).
@@ -269,7 +269,7 @@ the applicable read-only checks before its first Vault write.
    `VAULT_ADDR` to the same `vault.address` origin and keep `VAULT_CACERT` at
    `/etc/vao/ca/ca.crt` unless you also change the mount and environment together.
    Replace the example `hostAliases` with networking appropriate for your cluster.
-   The currently pinned image is `ghcr.io/torob/vault-access-operator:v0.1.0`;
+   The currently pinned image is `ghcr.io/torob/vault-access-operator:v0.2.0`;
    choose a released version documented in [releasing.md](releasing.md).
 3. Create the namespace and ConfigMap RBAC first:
 
@@ -381,7 +381,10 @@ vault write -field=auth.client_token auth/kubernetes/login \
 Use the configured mount path if it is not `kubernetes`. Projected tokens rotate;
 reopen and reread the file before each authentication or reauthentication. The
 resulting Vault token is governed by the role's `tokenTTL`, `token_max_ttl`, and
-`token_explicit_max_ttl`. Deleting and recreating a ServiceAccount with the same
+`token_explicit_max_ttl`. The managed role sets `token_policies: []` and
+`token_no_default_policy: false`: the token retains Vault's built-in `default`
+policy, and VAO grants workload access through the Identity entity's
+`vao-k8s-*` policy. Deleting and recreating a ServiceAccount with the same
 namespace and name intentionally reuses the same Vault workload identity.
 
 ## 6. Operations and troubleshooting
@@ -423,8 +426,8 @@ fallback name or restore a completed revocation automatically.
   covers the host. Do not disable certificate verification.
 - **Bootstrap login denied:** Check that the projected token audience is
   `vault-access-operator`, the role binds `vao-system/vault-access-operator`, the
-  bootstrap mount and role flags match, and the role has a short TTL plus
-  `token_no_default_policy=true`.
+  bootstrap mount and role names match the Deployment settings, and the role
+  has a short TTL.
 - **Permission denied during preflight or apply:** Compare the administrator
   policy with the endpoint table in [spec.md](../spec.md#112-bootstrap-authentication-and-privileges).
   In particular, it must not rely on KV permissions and must constrain OIDC tune

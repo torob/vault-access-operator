@@ -25,8 +25,9 @@ vault-access-operator run \
 
 The bootstrap Kubernetes auth role and policy are administrator-owned. The
 role must be bound to the operator ServiceAccount, use the `vault-access-operator`
-audience, and grant only the control-plane reads/writes described in
-`spec.md`. VAO never reads OIDC client secrets or secret values.
+audience, and have an administrator policy limited to the control-plane
+reads/writes described in `spec.md`. VAO never reads OIDC client secrets or
+secret values.
 
 ## Administrator setup
 
@@ -34,8 +35,8 @@ audience, and grant only the control-plane reads/writes described in
    using your normal break-glass procedure. Enable the required KV-v2 mounts;
    VAO only inspects their mount metadata.
 2. Create an administrator-owned Kubernetes auth mount and bootstrap role. Bind
-   it to the operator ServiceAccount in `vao-system`, use a short TTL and
-   `token_no_default_policy=true`, and attach a separate least-privilege policy.
+   it to the operator ServiceAccount in `vao-system`, use a short TTL, and
+   attach a separate least-privilege policy.
    The policy must permit only the configured auth/policy/identity control-plane
    endpoints; it must not permit KV data or metadata endpoints.
 3. Create the OIDC auth mount yourself. In its Configuration enter the

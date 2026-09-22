@@ -620,9 +620,10 @@ are absent from Git. VAO attaches the baseline and user-specific policies to
 the reconciled Identity entity instead; it never attaches VAO policies to the
 OIDC token. The default policy supplies Vault self-service and UI capabilities
 but no KV access, so an unlisted verified user receives `default` without VAO
-baseline or user access. Configured Kubernetes workload roles use the same
-empty-token-policy contract in section 9; the independent bootstrap role
-follows section 11.2.
+baseline or user access. Configured Kubernetes workload roles also keep the
+built-in `default` policy while attaching VAO access through the Identity
+entity, as specified in section 9. The independent bootstrap role follows
+section 11.2.
 
 Vault's OIDC Authorization Code flow uses PKCE. The provider's application
 must be a confidential client and authenticate to its token endpoint with the
@@ -973,15 +974,16 @@ auth/kubernetes/role/backend-api:
   audience: vault
   alias_name_source: serviceaccount_name
   token_policies: []
-  token_no_default_policy: true
+  token_no_default_policy: false
   token_ttl: 1h
   token_max_ttl: 1h
   token_explicit_max_ttl: 1h
 ```
 
 This is one Vault role for the Git workload entry. The role carries no VAO ACL
-token policies. VAO attaches the workload policy to the Identity entity
-resolved from the role's alias. For this example, the managed policy name is
+token policies. Vault's built-in `default` policy remains on the issued token;
+VAO attaches the workload policy to the Identity entity resolved from the
+role's alias. For this example, the managed policy name is
 `vao-k8s-<roleHash>`, where `roleHash` is derived from the configured
 Kubernetes auth-mount path `kubernetes` and role name `backend-api` using the
 naming rule in section 8. Including the mount path prevents roles with the same
@@ -1006,7 +1008,7 @@ The operator always sets:
 ```yaml
 alias_name_source: serviceaccount_name
 token_policies: []
-token_no_default_policy: true
+token_no_default_policy: false
 ```
 
 Alias-source selection is not exposed in the public configuration. The only
@@ -1382,13 +1384,10 @@ Bootstrap setup includes a role bound to VAO's Kubernetes ServiceAccount name
 and namespace, a dedicated nonempty audience (for example,
 `vault-access-operator`) matched by VAO's projected ServiceAccount token, a
 short Vault token TTL and explicit maximum TTL, and a separate admin-owned
-least-privilege ACL policy. The administrator must configure the bootstrap
-role with `token_no_default_policy=true`, so its token receives no implicit
-`default` policy capabilities. This does not change VAO-managed Kubernetes
-workload roles. The admin-owned bootstrap policy must never be one of the
-`vao-*` policies VAO reconciles;
-VAO must not have any VAO-managed policy attached to its own token. Root and
-long-lived static Vault tokens are prohibited for routine operation.
+least-privilege ACL policy. The admin-owned bootstrap policy must never be one
+of the `vao-*` policies VAO reconciles; VAO must not have any VAO-managed policy
+attached to its own token. Root and long-lived static Vault tokens are
+prohibited for routine operation.
 
 The following are deployment settings, **not** fields in the Git-managed Vault
 desired-state document:
@@ -1548,8 +1547,9 @@ The implementation must preserve these invariants:
     tokens for verified users absent from Git; `default` grants self-service/UI
     capabilities but no KV access. Baseline and user-specific VAO access is
     attached to reconciled Identity entities, never the OIDC role or token, so
-    an OIDC user absent from Git receives no VAO baseline. This does not change
-    Kubernetes workload roles.
+    an OIDC user absent from Git receives no VAO baseline. Configured Kubernetes
+    workload roles likewise retain `default`; their VAO policy is attached to
+    the workload Identity entity.
 6. `list` grants only KV-v2 metadata listing at the requested directory
    prefix and never grants `read` on a KV-v2 data path or automatically lists
    ancestors.
@@ -1581,8 +1581,9 @@ The implementation must preserve these invariants:
     current mount accessor. Deleting and recreating the same namespace/name
     intentionally reuses the same identity and entity policies. Every
     configured workload role has `token_policies: []` and
-    `token_no_default_policy: true`; its `vao-k8s-*` policy is attached to the
-    workload entity, never to the issued token.
+    `token_no_default_policy: false`; its issued token retains Vault's built-in
+    `default` policy, while its `vao-k8s-*` policy is attached to the workload
+    entity, never to the role's `token_policies` list.
 15. The operator may inspect secret-backend mount information but never creates
     a secret backend or mutates any endpoint beneath one. Generated ACL rules
     do not grant the operator access to those endpoints.
@@ -1595,8 +1596,9 @@ The implementation must preserve these invariants:
     one.
 17. VAO authenticates through an independent admin-owned Kubernetes auth
     mount, using a rotating projected token and a short-lived Vault token.
-    Its token has only the separate admin-owned bootstrap ACL policy, never a
-    VAO-managed policy or KV secret-data permission. Routine root and static
+    A separate admin-owned bootstrap ACL policy grants the required Vault
+    control-plane permissions and no KV secret-data access. VAO has no
+    VAO-managed policy attached to its token. Routine root and static
     long-lived tokens are prohibited, and recovery is independent of VAO.
 18. The offline validator and reconciler use the same literal-segment,
     wildcard, no-template, and safe policy-serialization rules; invalid
