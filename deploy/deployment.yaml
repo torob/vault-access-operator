@@ -1,0 +1,60 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vault-access-operator
+  namespace: vao-system
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: vault-access-operator
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: vault-access-operator
+    spec:
+      serviceAccountName: vault-access-operator
+      hostAliases:
+        # Replace with the kind node's host gateway when it differs from the
+        # default Docker bridge gateway.
+        - ip: 172.17.0.1
+          hostnames:
+            - vault.e2e.test
+            - zitadel.e2e.test
+      containers:
+        - name: operator
+          image: ghcr.io/torob/vault-access-operator:latest
+          imagePullPolicy: IfNotPresent
+          args:
+            - run
+            - --configmap-name=vault-access
+            - --configmap-key=access.yaml
+            - --bootstrap-auth-mount=vault-access-operator
+            - --bootstrap-role=vault-access-operator
+            - --bootstrap-token-file=/var/run/secrets/vao/token
+          env:
+            - name: VAULT_ADDR
+              value: https://vault.e2e.test:8443
+            - name: VAULT_CACERT
+              value: /etc/vao/ca/ca.crt
+          volumeMounts:
+            - name: bootstrap-token
+              mountPath: /var/run/secrets/vao
+              readOnly: true
+            - name: vault-ca
+              mountPath: /etc/vao/ca
+              readOnly: true
+      volumes:
+        - name: bootstrap-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  path: token
+                  audience: vault-access-operator
+                  expirationSeconds: 600
+        - name: vault-ca
+          configMap:
+            name: vault-access-ca
+            items:
+              - key: ca.crt
+                path: ca.crt

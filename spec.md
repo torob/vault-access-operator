@@ -602,7 +602,7 @@ auth/oidc/role/managed-human-users:
     - https://vault.torob.dev/ui/vault/auth/oidc/oidc/callback
 
   token_policies: []
-  token_no_default_policy: true
+  token_no_default_policy: false
 
   token_ttl: 5m
   token_max_ttl: 5m
@@ -613,15 +613,16 @@ The role deliberately has no `bound_audiences`. Vault adds the mandatory
 `openid` protocol scope; the configured additional scope is only `email`.
 The `profile` scope is not requested.
 
-`token_policies: []` and `token_no_default_policy: true` mean that the OIDC
-role itself grants no VAO ACL policy. VAO attaches the baseline and
-user-specific policies to the reconciled Identity entity instead. Before
-rollout, administrators must test the intended Vault Web UI login and
-secret-browsing flows. If disabling Vault's `default` policy removes a
-capability required by those tested flows, grant only the demonstrated minimum
-through the entity policies; do not add broad replacement grants as a
-precaution. Configured Kubernetes workload roles use the same empty-token-policy
-contract in section 9; the independent bootstrap role follows section 11.2.
+`token_policies: []` means that the OIDC role itself receives no VAO ACL
+policy. `token_no_default_policy: false` deliberately leaves Vault's built-in
+`default` policy on every human token, including tokens for verified users who
+are absent from Git. VAO attaches the baseline and user-specific policies to
+the reconciled Identity entity instead; it never attaches VAO policies to the
+OIDC token. The default policy supplies Vault self-service and UI capabilities
+but no KV access, so an unlisted verified user receives `default` without VAO
+baseline or user access. Configured Kubernetes workload roles use the same
+empty-token-policy contract in section 9; the independent bootstrap role
+follows section 11.2.
 
 Vault's OIDC Authorization Code flow uses PKCE. The provider's application
 must be a confidential client and authenticate to its token endpoint with the
@@ -1164,7 +1165,7 @@ Offline validation includes:
 - Validate OIDC and Kubernetes role fields, URLs, durations, uniqueness, and
   other fixed constraints described in this document. `oidc.tokenTTL` must be
   a positive whole-second duration no greater than `5m`; the derived
-  `managed-human-users` role must have `token_no_default_policy: true` and
+  `managed-human-users` role must have `token_no_default_policy: false` and
   `token_policies: []`, with token TTL fields equal to the configured value.
 - For every Kubernetes role, resolve an omitted `audience` to `vault` and
   reject explicit null, empty, whitespace-only, or surrounding-whitespace
@@ -1542,10 +1543,13 @@ The implementation must preserve these invariants:
 5. `oidc.tokenTTL` is required, positive, and at most `5m`. Human tokens
     cannot exceed that configured TTL or the OIDC mount's `5m` maximum, and the
     generated OIDC role always has `token_policies: []` and
-    `token_no_default_policy=true` for every token it issues. Baseline and
-    user-specific VAO access is attached to reconciled Identity entities, not
-    the OIDC role; an OIDC user absent from Git receives no VAO baseline.
-    This does not change Kubernetes workload roles.
+    `token_no_default_policy=false` for every token it issues. This deliberately
+    preserves Vault's built-in `default` policy on every OIDC token, including
+    tokens for verified users absent from Git; `default` grants self-service/UI
+    capabilities but no KV access. Baseline and user-specific VAO access is
+    attached to reconciled Identity entities, never the OIDC role or token, so
+    an OIDC user absent from Git receives no VAO baseline. This does not change
+    Kubernetes workload roles.
 6. `list` grants only KV-v2 metadata listing at the requested directory
    prefix and never grants `read` on a KV-v2 data path or automatically lists
    ancestors.

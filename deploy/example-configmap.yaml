@@ -1,0 +1,39 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: vault-access
+  namespace: vao-system
+data:
+  access.yaml: |
+    vault:
+      address: https://vault.example.test:8443
+    secretBackends:
+      - mountPath: kv
+    oidc:
+      mountPath: oidc
+      identityClaim: email
+      requireVerifiedEmail: true
+      tokenTTL: 5m
+      baselineAccess:
+        - backend: kv
+          paths: ["*"]
+          permissions: [list]
+      users:
+        - email: alice@example.com
+          access:
+            - backend: kv
+              paths: [team-a/application]
+              permissions: [read]
+    kubernetesAuth:
+      - mountPath: kubernetes
+        roles:
+          - name: example-workload
+            serviceAccount:
+              name: example-workload
+              namespace: workload
+            audience: vault
+            tokenTTL: 1h
+            access:
+              - backend: kv
+                paths: [team-a/application]
+                permissions: [read]
