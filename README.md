@@ -54,6 +54,9 @@ See `spec.md` for the complete policy compiler, identity lifecycle, and manual
 kind E2E procedure. The E2E environment is intentionally documented as manual
 commands and does not add an automation script to this repository.
 
+See [docs/releasing.md](docs/releasing.md) for the release process and the
+currently supported container image.
+
 ## Development
 
 The formatting and linting policy is in [CONTRIBUTING.md](CONTRIBUTING.md).
