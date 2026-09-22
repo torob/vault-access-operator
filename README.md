@@ -4,6 +4,9 @@ Vault Access Operator (VAO) reconciles a strict, Git-managed YAML document
 into Vault ACL policies, OIDC identities, and Kubernetes auth roles. It is
 stateless: every retry reads the current ConfigMap and live Vault state.
 
+See the [Vault Access Operator user guide](docs/user-guide.md) for the complete
+administrator setup, authoring workflow, deployment steps, and troubleshooting.
+
 Validate a document without credentials or network access:
 
 ```sh
