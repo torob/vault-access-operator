@@ -16,6 +16,12 @@ import (
 
 var ErrNotFound = errors.New("vault object not found")
 
+func isAllowedNameRune(r rune) bool {
+	return r == '-' || r == '_' || r == '.' ||
+		(r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') ||
+		(r >= '0' && r <= '9')
+}
+
 type Mount struct {
 	Path        string
 	Type        string
@@ -146,7 +152,7 @@ func ValidateManagedPolicyName(name string) error {
 		return fmt.Errorf("invalid managed policy name %q", name)
 	}
 	for _, r := range name {
-		if !(r == '-' || r == '_' || r == '.' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9') {
+		if !isAllowedNameRune(r) {
 			return fmt.Errorf("invalid managed policy name %q", name)
 		}
 	}
@@ -162,7 +168,7 @@ func ValidateManagedMountPath(path string) error {
 			return fmt.Errorf("invalid auth mount path %q", path)
 		}
 		for _, r := range s {
-			if !(r == '-' || r == '_' || r == '.' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9') {
+			if !isAllowedNameRune(r) {
 				return fmt.Errorf("invalid auth mount path %q", path)
 			}
 		}

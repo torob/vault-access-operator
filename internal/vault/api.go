@@ -41,14 +41,16 @@ func NewAPIClient(address, token string) (*APIClient, error) {
 	if token != "" {
 		c.SetToken(token)
 	}
-	return &APIClient{client: c, allowedAuthMounts: map[string]bool{}, kubernetesAuthMounts: map[string]bool{}, bootstrapAuthMounts: map[string]bool{}, allowedAccessors: map[string]bool{}, aliasAccessors: map[string]string{}}, nil
+	return newAPIClient(c), nil
 }
 
 // NewClient is a concise compatibility alias for NewAPIClient.
 func NewClient(address, token string) (*APIClient, error) { return NewAPIClient(address, token) }
 
 func invalidOrigin(raw string, u *url.URL) bool {
-	if u == nil || u.Scheme != "https" || u.Host == "" || u.Hostname() == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || strings.Contains(raw, "%") {
+	if u == nil || u.Scheme != "https" || u.Host == "" || u.Hostname() == "" ||
+		u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" ||
+		strings.Contains(raw, "%") {
 		return true
 	}
 	for _, r := range raw {
@@ -79,7 +81,18 @@ func NewAPIClientFromClient(c *api.Client) (*APIClient, error) {
 	if c == nil {
 		return nil, fmt.Errorf("nil Vault client")
 	}
-	return &APIClient{client: c, allowedAuthMounts: map[string]bool{}, kubernetesAuthMounts: map[string]bool{}, bootstrapAuthMounts: map[string]bool{}, allowedAccessors: map[string]bool{}, aliasAccessors: map[string]string{}}, nil
+	return newAPIClient(c), nil
+}
+
+func newAPIClient(c *api.Client) *APIClient {
+	return &APIClient{
+		client:               c,
+		allowedAuthMounts:    map[string]bool{},
+		kubernetesAuthMounts: map[string]bool{},
+		bootstrapAuthMounts:  map[string]bool{},
+		allowedAccessors:     map[string]bool{},
+		aliasAccessors:       map[string]string{},
+	}
 }
 
 func (c *APIClient) SetToken(token string) { c.client.SetToken(token) }
@@ -119,17 +132,6 @@ func (c *APIClient) AllowBootstrapMount(path string) {
 	}
 }
 
-func (c *APIClient) login(ctx context.Context, path string, data map[string]interface{}) (map[string]interface{}, error) {
-	secret, err := c.client.Logical().WriteWithContext(ctx, path, data)
-	if err != nil {
-		return nil, err
-	}
-	if secret == nil || secret.Auth == nil || secret.Auth.ClientToken == "" {
-		return nil, fmt.Errorf("Vault login returned no token")
-	}
-	return map[string]interface{}{"client_token": secret.Auth.ClientToken, "lease_duration": secret.Auth.LeaseDuration}, nil
-}
-
 // KubernetesLogin authenticates with a freshly read projected token. It does
 // not accept a static reviewer token or call a secret endpoint.
 func (c *APIClient) KubernetesLogin(ctx context.Context, mount, role, jwt string) (string, time.Duration, error) {
@@ -139,12 +141,14 @@ func (c *APIClient) KubernetesLogin(ctx context.Context, mount, role, jwt string
 	if role == "" || jwt == "" {
 		return "", 0, fmt.Errorf("role and JWT are required")
 	}
-	secret, err := c.client.Logical().WriteWithContext(ctx, "auth/"+mount+"/login", map[string]interface{}{"role": role, "jwt": jwt})
+	secret, err := c.client.Logical().WriteWithContext(
+		ctx, "auth/"+mount+"/login", map[string]interface{}{"role": role, "jwt": jwt},
+	)
 	if err != nil {
 		return "", 0, err
 	}
 	if secret == nil || secret.Auth == nil || secret.Auth.ClientToken == "" {
-		return "", 0, fmt.Errorf("Vault login returned no token")
+		return "", 0, fmt.Errorf("vault login returned no token")
 	}
 	c.client.SetToken(secret.Auth.ClientToken)
 	return secret.Auth.ClientToken, time.Duration(secret.Auth.LeaseDuration) * time.Second, nil
@@ -481,7 +485,7 @@ func roleNameOK(role string) bool {
 		return false
 	}
 	for _, r := range role {
-		if !(r == '-' || r == '_' || r == '.' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9') {
+		if !isAllowedNameRune(r) {
 			return false
 		}
 	}
@@ -558,7 +562,7 @@ func (c *APIClient) CreateEntity(ctx context.Context, name string, policies []st
 		return Entity{}, e
 	}
 	if s == nil {
-		return Entity{}, fmt.Errorf("Vault returned no entity")
+		return Entity{}, fmt.Errorf("vault returned no entity")
 	}
 	id, _ := s.Data["id"].(string)
 	if id == "" {
@@ -587,12 +591,16 @@ func (c *APIClient) CreateAlias(ctx context.Context, name, accessor, entityID st
 	if len(c.allowedAccessors) > 0 && !c.allowedAccessors[accessor] {
 		return Alias{}, fmt.Errorf("alias accessor %q is outside configured auth scopes", accessor)
 	}
-	s, e := c.client.Logical().WriteWithContext(ctx, "identity/entity-alias", map[string]interface{}{"name": name, "mount_accessor": accessor, "canonical_id": entityID})
+	s, e := c.client.Logical().WriteWithContext(
+		ctx, "identity/entity-alias", map[string]interface{}{
+			"name": name, "mount_accessor": accessor, "canonical_id": entityID,
+		},
+	)
 	if e != nil {
 		return Alias{}, e
 	}
 	if s == nil {
-		return Alias{}, fmt.Errorf("Vault returned no alias")
+		return Alias{}, fmt.Errorf("vault returned no alias")
 	}
 	id, _ := s.Data["id"].(string)
 	return Alias{ID: id, Name: name, MountAccessor: accessor, CanonicalID: entityID}, nil

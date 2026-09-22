@@ -100,9 +100,15 @@ func parseRunOptions(args []string) (runOptions, error) {
 	o := runOptions{}
 	fs.StringVar(&o.configMapName, "configmap-name", "vault-access", "desired-state ConfigMap name")
 	fs.StringVar(&o.configMapKey, "configmap-key", "access.yaml", "desired-state ConfigMap data key")
-	fs.StringVar(&o.bootstrapMount, "bootstrap-auth-mount", "vault-access-operator", "administrator-owned bootstrap Kubernetes auth mount")
+	fs.StringVar(
+		&o.bootstrapMount, "bootstrap-auth-mount", "vault-access-operator",
+		"administrator-owned bootstrap Kubernetes auth mount",
+	)
 	fs.StringVar(&o.bootstrapRole, "bootstrap-role", "vault-access-operator", "bootstrap Kubernetes auth role")
-	fs.StringVar(&o.bootstrapToken, "bootstrap-token-file", "/var/run/secrets/vao/token", "projected bootstrap ServiceAccount token path")
+	fs.StringVar(
+		&o.bootstrapToken, "bootstrap-token-file", "/var/run/secrets/vao/token",
+		"projected bootstrap ServiceAccount token path",
+	)
 	if err := fs.Parse(args); err != nil {
 		return o, err
 	}
@@ -143,7 +149,10 @@ func runOperator(args []string) error {
 	return watchLoop(ctx, clientset, ns, source, o, rv)
 }
 
-func reconcileRevision(ctx context.Context, clientset kubernetes.Interface, namespace string, source kube.ConfigMapSource, o runOptions, data, rv string) (*vault.APIClient, error) {
+func reconcileRevision(
+	ctx context.Context, clientset kubernetes.Interface, namespace string,
+	source kube.ConfigMapSource, o runOptions, data, rv string,
+) (*vault.APIClient, error) {
 	// This helper is split from the watch loop so each revision follows the
 	// same validation, bootstrap login, and full live preflight sequence.
 	_ = clientset
@@ -183,7 +192,10 @@ func authMountPaths(d *config.Document) []string {
 
 // watchLoop relists after every closed or expired watch. It never applies a
 // revision without first reading and parsing the complete selected data entry.
-func watchLoop(ctx context.Context, clientset kubernetes.Interface, namespace string, source kube.ConfigMapSource, o runOptions, rv string) error {
+func watchLoop(
+	ctx context.Context, clientset kubernetes.Interface, namespace string,
+	source kube.ConfigMapSource, o runOptions, rv string,
+) error {
 	for {
 		if ctx.Err() != nil {
 			return nil
@@ -262,5 +274,8 @@ func invalidDesiredState(err error) bool {
 		return false
 	}
 	s := err.Error()
-	return strings.Contains(s, "invalid") || strings.Contains(s, "offline validation") || strings.Contains(s, "parse YAML") || strings.Contains(s, "has no data key")
+	return strings.Contains(s, "invalid") ||
+		strings.Contains(s, "offline validation") ||
+		strings.Contains(s, "parse YAML") ||
+		strings.Contains(s, "has no data key")
 }

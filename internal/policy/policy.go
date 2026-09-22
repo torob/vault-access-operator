@@ -700,7 +700,6 @@ func compareACLPaths(a, b string) (pathRelation, bool) {
 }
 
 func isStar(seg string) bool { return seg == "*" }
-func isPlus(seg string) bool { return seg == "+" }
 
 // patternSubset reports whether every path accepted by a is accepted by b.
 func patternSubset(a, b []string) bool {

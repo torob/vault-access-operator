@@ -53,3 +53,8 @@ audience, and grant only the control-plane reads/writes described in
 See `spec.md` for the complete policy compiler, identity lifecycle, and manual
 kind E2E procedure. The E2E environment is intentionally documented as manual
 commands and does not add an automation script to this repository.
+
+## Development
+
+The formatting and linting policy is in [CONTRIBUTING.md](CONTRIBUTING.md).
+Run `make check` before submitting a change.

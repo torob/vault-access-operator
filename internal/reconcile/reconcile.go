@@ -70,7 +70,14 @@ func Preflight(ctx context.Context, c vault.Client, d *config.Document, bootstra
 	if err := validationErr; err != nil {
 		return nil, fmt.Errorf("offline validation: %w", err)
 	}
-	s := &LiveState{Bootstrap: strings.Trim(bootstrapMount, "/"), Mounts: map[string]vault.Mount{}, AuthMounts: map[string]vault.AuthMount{}, AuthRoles: map[string][]string{}, Policies: map[string]vault.Policy{}, Entities: map[string]vault.Entity{}}
+	s := &LiveState{
+		Bootstrap:  strings.Trim(bootstrapMount, "/"),
+		Mounts:     map[string]vault.Mount{},
+		AuthMounts: map[string]vault.AuthMount{},
+		AuthRoles:  map[string][]string{},
+		Policies:   map[string]vault.Policy{},
+		Entities:   map[string]vault.Entity{},
+	}
 	if s.Bootstrap != "" {
 		for _, p := range append([]string{d.OIDC.MountPath}, kubernetesPaths(d)...) {
 			if segmentPrefix(s.Bootstrap, p) {
@@ -141,7 +148,10 @@ func Preflight(ctx context.Context, c vault.Client, d *config.Document, bootstra
 			if _, canEnable := c.(interface {
 				EnableAuthMount(context.Context, string) error
 			}); !canEnable {
-				return nil, fmt.Errorf("Kubernetes auth mount %q does not exist and client cannot enable it", m.MountPath)
+				return nil, fmt.Errorf(
+					"kubernetes auth mount %q does not exist and client cannot enable it",
+					m.MountPath,
+				)
 			}
 			// Enabling is deferred until Reconcile's apply phase. The rest of
 			// preflight still completes all reads that are possible.
@@ -237,7 +247,9 @@ func safeKubeConfig(cfg map[string]any) map[string]any {
 }
 
 func tuneDrift(t vault.Tune, desired time.Duration) bool {
-	return t.ListingVisibility != "unauth" || t.DefaultLeaseTTL != desired || t.MaxLeaseTTL != desired || t.TokenType != "service"
+	return t.ListingVisibility != "unauth" ||
+		t.DefaultLeaseTTL != desired || t.MaxLeaseTTL != desired ||
+		t.TokenType != "service"
 }
 func needsKubeConfigUpdate(cfg map[string]any, host string) bool {
 	if cfg == nil || fmt.Sprint(cfg["kubernetes_host"]) != host {
@@ -337,10 +349,14 @@ func checkCollisions(d *config.Document, s *LiveState) error {
 	}
 	for _, m := range d.KubernetesAuth {
 		for _, r := range m.Roles {
-			if err := claim(policyNames, config.WorkloadPolicyName(config.RoleHash(m.MountPath, r.Name)), "workload policy"); err != nil {
+			policyName := config.WorkloadPolicyName(config.RoleHash(m.MountPath, r.Name))
+			if err := claim(policyNames, policyName, "workload policy"); err != nil {
 				return err
 			}
-			if err := claim(entityNames, config.WorkloadEntityName(config.WorkloadHash(m.MountPath, r.ServiceAccount.Namespace, r.ServiceAccount.Name)), "workload entity"); err != nil {
+			entityName := config.WorkloadEntityName(config.WorkloadHash(
+				m.MountPath, r.ServiceAccount.Namespace, r.ServiceAccount.Name,
+			))
+			if err := claim(entityNames, entityName, "workload entity"); err != nil {
 				return err
 			}
 		}
@@ -466,7 +482,7 @@ func Reconcile(ctx context.Context, c vault.Client, d *config.Document, bootstra
 			EnableAuthMount(context.Context, string) error
 		})
 		if !ok {
-			return r, fmt.Errorf("Kubernetes auth mount %q requires an enabling client", m.MountPath)
+			return r, fmt.Errorf("kubernetes auth mount %q requires an enabling client", m.MountPath)
 		}
 		if err := enabler.EnableAuthMount(ctx, m.MountPath); err != nil {
 			return r, fmt.Errorf("enable Kubernetes auth mount %q: %w", m.MountPath, err)
@@ -520,7 +536,12 @@ func Reconcile(ctx context.Context, c vault.Client, d *config.Document, bootstra
 		// reviewer credentials on every run; the Kubernetes API host is supplied
 		// by the in-cluster bootstrap code and is deliberately not inferred here.
 		if needsKubeConfigUpdate(live.AuthMounts[m.MountPath].Config, kubeHost) {
-			if e := c.WriteAuthConfig(ctx, m.MountPath, map[string]any{"kubernetes_host": kubeHost, "token_reviewer_jwt": "", "kubernetes_ca_cert": "", "disable_local_ca_jwt": false}); e != nil {
+			if e := c.WriteAuthConfig(ctx, m.MountPath, map[string]any{
+				"kubernetes_host":      kubeHost,
+				"token_reviewer_jwt":   "",
+				"kubernetes_ca_cert":   "",
+				"disable_local_ca_jwt": false,
+			}); e != nil {
 				r.Errors = append(r.Errors, fmt.Errorf("configure Kubernetes auth %s: %w", m.MountPath, e))
 			} else {
 				r.add("configure-auth", m.MountPath)
@@ -538,7 +559,18 @@ func Reconcile(ctx context.Context, c vault.Client, d *config.Document, bootstra
 	}
 	// Reconcile auth roles and the four VAO-owned OIDC tune fields.
 	ttl := int(d.OIDC.TokenTTL / time.Second)
-	oidcRole := map[string]any{"role_type": "oidc", "user_claim": d.OIDC.IdentityClaim, "oidc_scopes": []string{"email"}, "bound_claims": map[string]any{"email_verified": true}, "allowed_redirect_uris": []string{callback}, "token_policies": []string{}, "token_no_default_policy": false, "token_ttl": ttl, "token_max_ttl": ttl, "token_explicit_max_ttl": ttl}
+	oidcRole := map[string]any{
+		"role_type":               "oidc",
+		"user_claim":              d.OIDC.IdentityClaim,
+		"oidc_scopes":             []string{"email"},
+		"bound_claims":            map[string]any{"email_verified": true},
+		"allowed_redirect_uris":   []string{callback},
+		"token_policies":          []string{},
+		"token_no_default_policy": false,
+		"token_ttl":               ttl,
+		"token_max_ttl":           ttl,
+		"token_explicit_max_ttl":  ttl,
+	}
 	if e := c.WriteAuthRole(ctx, d.OIDC.MountPath, config.ManagedOIDCRole, oidcRole); e != nil {
 		r.Errors = append(r.Errors, fmt.Errorf("write OIDC role: %w", e))
 	} else {
@@ -547,7 +579,12 @@ func Reconcile(ctx context.Context, c vault.Client, d *config.Document, bootstra
 	// The OIDC mount cap is fixed by the specification at five minutes. The
 	// configured role TTL may be shorter, but must never loosen the mount cap.
 	if tuneDrift(live.OIDCTune, config.OIDCMaxTTL) {
-		if e := c.WriteAuthTune(ctx, d.OIDC.MountPath, map[string]any{"listing_visibility": "unauth", "default_lease_ttl": "5m", "max_lease_ttl": "5m", "token_type": "service"}); e != nil {
+		if e := c.WriteAuthTune(ctx, d.OIDC.MountPath, map[string]any{
+			"listing_visibility": "unauth",
+			"default_lease_ttl":  "5m",
+			"max_lease_ttl":      "5m",
+			"token_type":         "service",
+		}); e != nil {
 			r.Errors = append(r.Errors, fmt.Errorf("tune OIDC mount: %w", e))
 		} else {
 			r.add("tune-auth", d.OIDC.MountPath)
@@ -556,7 +593,17 @@ func Reconcile(ctx context.Context, c vault.Client, d *config.Document, bootstra
 	for _, m := range d.KubernetesAuth {
 		for _, role := range m.Roles {
 			sec := int(role.TokenTTL / time.Second)
-			rd := map[string]any{"bound_service_account_names": []string{role.ServiceAccount.Name}, "bound_service_account_namespaces": []string{role.ServiceAccount.Namespace}, "audience": role.Audience, "alias_name_source": "serviceaccount_name", "token_policies": []string{}, "token_no_default_policy": true, "token_ttl": sec, "token_max_ttl": sec, "token_explicit_max_ttl": sec}
+			rd := map[string]any{
+				"bound_service_account_names":      []string{role.ServiceAccount.Name},
+				"bound_service_account_namespaces": []string{role.ServiceAccount.Namespace},
+				"audience":                         role.Audience,
+				"alias_name_source":                "serviceaccount_name",
+				"token_policies":                   []string{},
+				"token_no_default_policy":          true,
+				"token_ttl":                        sec,
+				"token_max_ttl":                    sec,
+				"token_explicit_max_ttl":           sec,
+			}
 			if e := c.WriteAuthRole(ctx, m.MountPath, role.Name, rd); e != nil {
 				r.Errors = append(r.Errors, fmt.Errorf("write Kubernetes role %s/%s: %w", m.MountPath, role.Name, e))
 			} else {
@@ -595,16 +642,26 @@ func Reconcile(ctx context.Context, c vault.Client, d *config.Document, bootstra
 	// fields, preserving metadata, groups and policies outside vao-*.
 	for _, u := range d.OIDC.Users {
 		p, e := config.UserNames(d.OIDC.MountPath, u.Email)
-		if er := reconcileIdentity(ctx, c, live, d.OIDC.MountPath, live.OIDCAccessor, u.Email, e, []string{config.BaselinePolicyName(), p}, true, &r); er != nil {
+		policies := []string{config.BaselinePolicyName(), p}
+		if er := reconcileIdentity(
+			ctx, c, live, d.OIDC.MountPath, live.OIDCAccessor,
+			u.Email, e, policies, true, &r,
+		); er != nil {
 			r.Errors = append(r.Errors, er)
 		}
 	}
 	for _, m := range d.KubernetesAuth {
 		for _, role := range m.Roles {
 			acc := live.AuthMounts[m.MountPath].Accessor
-			en := config.WorkloadEntityName(config.WorkloadHash(m.MountPath, role.ServiceAccount.Namespace, role.ServiceAccount.Name))
+			en := config.WorkloadEntityName(config.WorkloadHash(
+				m.MountPath, role.ServiceAccount.Namespace, role.ServiceAccount.Name,
+			))
 			pn := config.WorkloadPolicyName(config.RoleHash(m.MountPath, role.Name))
-			if er := reconcileIdentity(ctx, c, live, m.MountPath, acc, role.ServiceAccount.Namespace+"/"+role.ServiceAccount.Name, en, []string{pn}, false, &r); er != nil {
+			aliasName := role.ServiceAccount.Namespace + "/" + role.ServiceAccount.Name
+			if er := reconcileIdentity(
+				ctx, c, live, m.MountPath, acc, aliasName, en,
+				[]string{pn}, false, &r,
+			); er != nil {
 				r.Errors = append(r.Errors, er)
 			}
 		}
@@ -701,7 +758,10 @@ func Reconcile(ctx context.Context, c vault.Client, d *config.Document, bootstra
 		unmanagedExtra := false
 		for key, value := range e.Extra {
 			switch key {
-			case "id", "name", "policies", "metadata", "aliases", "group_ids", "direct_group_ids", "inherited_group_ids", "merged_entity_ids", "creation_time", "last_update_time", "namespace_id", "bucket_key_hash", "disabled":
+			case "id", "name", "policies", "metadata", "aliases", "group_ids",
+				"direct_group_ids", "inherited_group_ids", "merged_entity_ids",
+				"creation_time", "last_update_time", "namespace_id", "bucket_key_hash",
+				"disabled":
 				continue
 			default:
 				if value != nil {
@@ -747,7 +807,10 @@ func Reconcile(ctx context.Context, c vault.Client, d *config.Document, bootstra
 	return r, r.Err()
 }
 
-func reconcileIdentity(ctx context.Context, c vault.Client, s *LiveState, mount, accessor, aliasName, entityName string, pols []string, human bool, r *Report) error {
+func reconcileIdentity(
+	ctx context.Context, c vault.Client, s *LiveState, mount, accessor,
+	aliasName, entityName string, pols []string, human bool, r *Report,
+) error {
 	var al *vault.Alias
 	for i := range s.Aliases {
 		if s.Aliases[i].Name == aliasName && s.Aliases[i].MountAccessor == accessor {
@@ -863,7 +926,10 @@ func isCurrentAccessor(a vault.Alias, s *LiveState, d *config.Document) bool {
 func toPolicyRules(in []config.AccessRule) []policy.AccessRule {
 	o := make([]policy.AccessRule, len(in))
 	for i, r := range in {
-		o[i] = policy.AccessRule{Backend: r.Backend, Paths: append([]string(nil), r.Paths...), Permissions: append([]string(nil), r.Permissions...)}
+		o[i] = policy.AccessRule{
+			Backend: r.Backend, Paths: append([]string(nil), r.Paths...),
+			Permissions: append([]string(nil), r.Permissions...),
+		}
 	}
 	return o
 }

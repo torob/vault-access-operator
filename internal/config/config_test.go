@@ -54,7 +54,10 @@ func TestParseAndValidateDefaultsAudience(t *testing.T) {
 }
 
 func TestParseAndValidateRejectsDuplicateAndNull(t *testing.T) {
-	dup := strings.Replace(validDocument, "address: https://vault.example.test:8443", "address: https://vault.example.test:8443\n  address: https://other.example.test", 1)
+	dup := strings.Replace(
+		validDocument, "address: https://vault.example.test:8443",
+		"address: https://vault.example.test:8443\n  address: https://other.example.test", 1,
+	)
 	if _, err := ParseAndValidate([]byte(dup)); err == nil || !strings.Contains(err.Error(), "duplicate") {
 		t.Fatalf("duplicate key error = %v", err)
 	}
@@ -132,11 +135,17 @@ func TestParserRejectsInvalidTypesAndUnknownFields(t *testing.T) {
 	if _, err := ParseAndValidate([]byte(badDuration)); err == nil {
 		t.Fatal("numeric duration was accepted")
 	}
-	unknown := strings.Replace(validDocument, "address: https://vault.example.test:8443", "address: https://vault.example.test:8443\n  unexpected: true", 1)
+	unknown := strings.Replace(
+		validDocument, "address: https://vault.example.test:8443",
+		"address: https://vault.example.test:8443\n  unexpected: true", 1,
+	)
 	if _, err := ParseAndValidate([]byte(unknown)); err == nil || !strings.Contains(err.Error(), "field unexpected") {
 		t.Fatalf("unknown field error = %v", err)
 	}
-	customTag := strings.Replace(validDocument, "address: https://vault.example.test:8443", "address: !secret https://vault.example.test:8443", 1)
+	customTag := strings.Replace(
+		validDocument, "address: https://vault.example.test:8443",
+		"address: !secret https://vault.example.test:8443", 1,
+	)
 	if _, err := ParseAndValidate([]byte(customTag)); err == nil || !strings.Contains(err.Error(), "custom YAML tags") {
 		t.Fatalf("custom tag error = %v", err)
 	}

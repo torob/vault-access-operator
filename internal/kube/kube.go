@@ -83,10 +83,10 @@ func InClusterAPIHost(getenv func(string) string) (string, error) {
 		return "", fmt.Errorf("KUBERNETES_SERVICE_HOST and KUBERNETES_SERVICE_PORT are required")
 	}
 	if host != rawHost || port != rawPort {
-		return "", fmt.Errorf("Kubernetes service environment contains surrounding whitespace")
+		return "", fmt.Errorf("kubernetes service environment contains surrounding whitespace")
 	}
 	if strings.ContainsAny(host, " \t\r\n") || strings.ContainsAny(port, " \t\r\n") {
-		return "", fmt.Errorf("Kubernetes service environment contains whitespace")
+		return "", fmt.Errorf("kubernetes service environment contains whitespace")
 	}
 	if p, err := net.LookupPort("tcp", port); err != nil {
 		// LookupPort also accepts numeric service ports, but the error for a
@@ -133,7 +133,9 @@ func (s ConfigMapSource) normalized() ConfigMapSource {
 }
 
 // ReadConfigMap returns the selected data entry and resource version.
-func ReadConfigMap(ctx context.Context, client kubernetes.Interface, namespace string, source ConfigMapSource) (string, string, error) {
+func ReadConfigMap(
+	ctx context.Context, client kubernetes.Interface, namespace string, source ConfigMapSource,
+) (string, string, error) {
 	source = source.normalized()
 	cm, err := client.CoreV1().ConfigMaps(namespace).Get(ctx, source.Name, metav1.GetOptions{})
 	if err != nil {
@@ -148,9 +150,15 @@ func ReadConfigMap(ctx context.Context, client kubernetes.Interface, namespace s
 
 // WatchConfigMaps creates a resource-version-aware watch for the selected
 // ConfigMap.  Callers should relist when the stream closes or returns an error.
-func WatchConfigMaps(ctx context.Context, client kubernetes.Interface, namespace string, source ConfigMapSource, resourceVersion string) (watch.Interface, error) {
+func WatchConfigMaps(
+	ctx context.Context, client kubernetes.Interface, namespace string,
+	source ConfigMapSource, resourceVersion string,
+) (watch.Interface, error) {
 	source = source.normalized()
-	w, err := client.CoreV1().ConfigMaps(namespace).Watch(ctx, metav1.ListOptions{FieldSelector: "metadata.name=" + source.Name, ResourceVersion: resourceVersion})
+	w, err := client.CoreV1().ConfigMaps(namespace).Watch(ctx, metav1.ListOptions{
+		FieldSelector:   "metadata.name=" + source.Name,
+		ResourceVersion: resourceVersion,
+	})
 	if err != nil {
 		return nil, fmt.Errorf("watch ConfigMap %s/%s: %w", namespace, source.Name, err)
 	}

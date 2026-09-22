@@ -29,7 +29,9 @@ func TestExpandAllPermissions(t *testing.T) {
 }
 
 func TestListExpansion(t *testing.T) {
-	got, err := CompileRules([]AccessRule{{Backend: "kv", Paths: []string{"*", "core/*", "x"}, Permissions: []string{"list"}}})
+	got, err := CompileRules([]AccessRule{{
+		Backend: "kv", Paths: []string{"*", "core/*", "x"}, Permissions: []string{"list"},
+	}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +55,8 @@ func TestAdditiveExactInheritsBaselineList(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(b["kv/metadata"].Capabilities, []string{"list"}) || !reflect.DeepEqual(b["kv/metadata/*"].Capabilities, []string{"list"}) {
+	if !reflect.DeepEqual(b["kv/metadata"].Capabilities, []string{"list"}) ||
+		!reflect.DeepEqual(b["kv/metadata/*"].Capabilities, []string{"list"}) {
 		t.Fatalf("baseline %#v", b)
 	}
 	want := []string{"list", "read"}
@@ -72,7 +75,9 @@ func TestInvalidGrammar(t *testing.T) {
 }
 
 func TestJSONDeterministic(t *testing.T) {
-	got, err := CompileJSON([]AccessRule{{Backend: "kv", Paths: []string{"b", "a"}, Permissions: []string{"read", "create"}}})
+	got, err := CompileJSON([]AccessRule{{
+		Backend: "kv", Paths: []string{"b", "a"}, Permissions: []string{"read", "create"},
+	}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +87,11 @@ func TestJSONDeterministic(t *testing.T) {
 	if err := json.Unmarshal(got, &decoded); err != nil {
 		t.Fatal(err)
 	}
-	if string(got) != `{"path":{"kv/data/a":{"capabilities":["create","read"]},"kv/data/b":{"capabilities":["create","read"]},"kv/metadata/a":{"capabilities":["read"]},"kv/metadata/b":{"capabilities":["read"]}}}` {
+	want := `{"path":{"kv/data/a":{"capabilities":["create","read"]},` +
+		`"kv/data/b":{"capabilities":["create","read"]},` +
+		`"kv/metadata/a":{"capabilities":["read"]},` +
+		`"kv/metadata/b":{"capabilities":["read"]}}}`
+	if string(got) != want {
 		t.Fatalf("JSON %s", got)
 	}
 }

@@ -55,8 +55,11 @@ func newReconcileFake() *reconcileFake {
 			"oidc":       {config.ManagedOIDCRole},
 			"kubernetes": {"worker"},
 		},
-		roles:        map[string]vault.Role{},
-		tunes:        map[string]vault.Tune{"oidc": {ListingVisibility: "unauth", DefaultLeaseTTL: 5 * time.Minute, MaxLeaseTTL: 5 * time.Minute, TokenType: "service"}},
+		roles: map[string]vault.Role{},
+		tunes: map[string]vault.Tune{"oidc": {
+			ListingVisibility: "unauth", DefaultLeaseTTL: 5 * time.Minute,
+			MaxLeaseTTL: 5 * time.Minute, TokenType: "service",
+		}},
 		policies:     map[string]vault.Policy{},
 		entities:     map[string]vault.Entity{},
 		roleWrites:   map[string]map[string]any{},
@@ -239,7 +242,9 @@ func testDocument() *config.Document {
 				ServiceAccount: config.ServiceAccount{Name: "worker", Namespace: "apps"},
 				Audience:       config.DefaultAudience,
 				TokenTTL:       time.Hour,
-				Access:         []config.AccessRule{{Backend: "secrets/core", Paths: []string{"app/password"}, Permissions: []string{"read"}}},
+				Access: []config.AccessRule{{
+					Backend: "secrets/core", Paths: []string{"app/password"}, Permissions: []string{"read"},
+				}},
 			}},
 		}},
 	}
@@ -326,7 +331,10 @@ func TestHumanAuthorizationComesFromIdentityPolicies(t *testing.T) {
 		t.Fatalf("human entity policies = %v, want %q and %q", human.Policies, baseline, userPolicy)
 	}
 	if f.policyWrites[baseline] == "" || f.policyWrites[userPolicy] == "" {
-		t.Fatalf("identity policies were not compiled and written: baseline=%q user=%q", f.policyWrites[baseline], f.policyWrites[userPolicy])
+		t.Fatalf(
+			"identity policies were not compiled and written: baseline=%q user=%q",
+			f.policyWrites[baseline], f.policyWrites[userPolicy],
+		)
 	}
 
 	workloadName := config.WorkloadEntityName(config.WorkloadHash("kubernetes", "apps", "worker"))

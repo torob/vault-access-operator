@@ -233,11 +233,14 @@ var osReadFile = func(path string) ([]byte, error) { return os.ReadFile(path) }
 
 func convertRaw(r rawConfig) (*Config, error) {
 	c := &Config{Vault: Vault{Address: r.Vault.Address}}
-	for i, b := range r.SecretBackends {
-		c.SecretBackends = append(c.SecretBackends, SecretBackend{MountPath: b.MountPath})
-		_ = i
+	for _, b := range r.SecretBackends {
+		c.SecretBackends = append(c.SecretBackends, SecretBackend(b))
 	}
-	c.OIDC = OIDC{MountPath: r.OIDC.MountPath, IdentityClaim: r.OIDC.IdentityClaim, RequireVerifiedEmail: r.OIDC.RequireVerifiedEmail}
+	c.OIDC = OIDC{
+		MountPath:            r.OIDC.MountPath,
+		IdentityClaim:        r.OIDC.IdentityClaim,
+		RequireVerifiedEmail: r.OIDC.RequireVerifiedEmail,
+	}
 	if r.OIDC.TokenTTL == "" {
 		return nil, fieldError("oidc.tokenTTL", "is required")
 	}
@@ -248,30 +251,38 @@ func convertRaw(r rawConfig) (*Config, error) {
 	for _, a := range r.OIDC.BaselineAccess {
 		c.OIDC.BaselineAccess = append(c.OIDC.BaselineAccess, convertRule(a))
 	}
-	for i, u := range r.OIDC.Users {
+	for _, u := range r.OIDC.Users {
 		cu := User{Email: u.Email}
 		for _, a := range u.Access {
 			cu.Access = append(cu.Access, convertRule(a))
 		}
 		c.OIDC.Users = append(c.OIDC.Users, cu)
-		_ = i
 	}
 	for i, m := range r.KubernetesAuth {
 		cm := KubernetesAuthMount{MountPath: m.MountPath}
 		for j, role := range m.Roles {
-			cr := KubernetesRole{Name: role.Name, ServiceAccount: ServiceAccount{Name: role.ServiceAccount.Name, Namespace: role.ServiceAccount.Namespace}}
+			cr := KubernetesRole{
+				Name: role.Name,
+				ServiceAccount: ServiceAccount{
+					Name: role.ServiceAccount.Name, Namespace: role.ServiceAccount.Namespace,
+				},
+			}
 			if role.Audience == nil {
 				cr.Audience = DefaultAudience
 			} else {
 				if *role.Audience == "" {
-					return nil, fieldError(fmt.Sprintf("kubernetesAuth[%d].roles[%d].audience", i, j), "must be nonempty; omit the field to use %q", DefaultAudience)
+					return nil, fieldError(
+						fmt.Sprintf("kubernetesAuth[%d].roles[%d].audience", i, j),
+						"must be nonempty; omit the field to use %q", DefaultAudience,
+					)
 				}
 				cr.Audience = *role.Audience
 			}
 			if role.TokenTTL == "" {
 				return nil, fieldError(fmt.Sprintf("kubernetesAuth[%d].roles[%d].tokenTTL", i, j), "is required")
 			}
-			if cr.TokenTTL, err = parseWholeSecondDuration(role.TokenTTL, fmt.Sprintf("kubernetesAuth[%d].roles[%d].tokenTTL", i, j)); err != nil {
+			field := fmt.Sprintf("kubernetesAuth[%d].roles[%d].tokenTTL", i, j)
+			if cr.TokenTTL, err = parseWholeSecondDuration(role.TokenTTL, field); err != nil {
 				return nil, err
 			}
 			for _, a := range role.Access {
@@ -285,7 +296,10 @@ func convertRaw(r rawConfig) (*Config, error) {
 }
 
 func convertRule(r rawAccessRule) AccessRule {
-	return AccessRule{Backend: r.Backend, Paths: append([]string(nil), r.Paths...), Permissions: append([]string(nil), r.Permissions...)}
+	return AccessRule{
+		Backend: r.Backend, Paths: append([]string(nil), r.Paths...),
+		Permissions: append([]string(nil), r.Permissions...),
+	}
 }
 
 func parseWholeSecondDuration(s, field string) (time.Duration, error) {
@@ -436,7 +450,10 @@ func validateRequiredFields(root *yaml.Node) error {
 	if oidc.Kind != yaml.MappingNode {
 		return fieldError("oidc", "must be a mapping")
 	}
-	if err := require(oidc, "oidc", "mountPath", "identityClaim", "requireVerifiedEmail", "tokenTTL", "baselineAccess", "users"); err != nil {
+	if err := require(
+		oidc, "oidc", "mountPath", "identityClaim", "requireVerifiedEmail",
+		"tokenTTL", "baselineAccess", "users",
+	); err != nil {
 		return err
 	}
 	if err := validateAccessSequence(mappingValue(oidc, "baselineAccess"), "oidc.baselineAccess", require); err != nil {
@@ -634,7 +651,10 @@ func Validate(c *Config) error {
 func toPolicyRules(in []AccessRule) []policy.AccessRule {
 	out := make([]policy.AccessRule, len(in))
 	for i, r := range in {
-		out[i] = policy.AccessRule{Backend: r.Backend, Paths: append([]string(nil), r.Paths...), Permissions: append([]string(nil), r.Permissions...)}
+		out[i] = policy.AccessRule{
+			Backend: r.Backend, Paths: append([]string(nil), r.Paths...),
+			Permissions: append([]string(nil), r.Permissions...),
+		}
 	}
 	return out
 }
@@ -674,11 +694,22 @@ func validateRoles(m *KubernetesAuthMount, mi int, backends map[string]struct{})
 			return fieldError(base+".name", "duplicates another role in this auth mount")
 		}
 		seen[r.Name] = struct{}{}
-		if r.ServiceAccount.Name == "" || strings.ContainsAny(r.ServiceAccount.Name, "/\\") || hasBadText(r.ServiceAccount.Name) || strings.TrimSpace(r.ServiceAccount.Name) != r.ServiceAccount.Name {
+		serviceAccountNameInvalid := r.ServiceAccount.Name == "" ||
+			strings.ContainsAny(r.ServiceAccount.Name, "/\\") ||
+			hasBadText(r.ServiceAccount.Name) ||
+			strings.TrimSpace(r.ServiceAccount.Name) != r.ServiceAccount.Name
+		if serviceAccountNameInvalid {
 			return fieldError(base+".serviceAccount.name", "must be nonempty and contain no whitespace or control characters")
 		}
-		if r.ServiceAccount.Namespace == "" || strings.ContainsAny(r.ServiceAccount.Namespace, "/\\") || hasBadText(r.ServiceAccount.Namespace) || strings.TrimSpace(r.ServiceAccount.Namespace) != r.ServiceAccount.Namespace {
-			return fieldError(base+".serviceAccount.namespace", "must be nonempty and contain no whitespace or control characters")
+		namespaceInvalid := r.ServiceAccount.Namespace == "" ||
+			strings.ContainsAny(r.ServiceAccount.Namespace, "/\\") ||
+			hasBadText(r.ServiceAccount.Namespace) ||
+			strings.TrimSpace(r.ServiceAccount.Namespace) != r.ServiceAccount.Namespace
+		if namespaceInvalid {
+			return fieldError(
+				base+".serviceAccount.namespace",
+				"must be nonempty and contain no whitespace or control characters",
+			)
 		}
 		if r.Audience == "" {
 			r.Audience = DefaultAudience
@@ -881,7 +912,9 @@ func ValidateVaultAddress(address string) error {
 		return fmt.Errorf("scheme must be exactly lowercase https")
 	}
 	u, err := url.Parse(address)
-	if err != nil || u.Scheme != "https" || u.Opaque != "" || u.User != nil || u.Host == "" || u.Path != "" || u.RawPath != "" || u.RawQuery != "" || u.Fragment != "" || u.ForceQuery {
+	if err != nil || u.Scheme != "https" || u.Opaque != "" || u.User != nil ||
+		u.Host == "" || u.Path != "" || u.RawPath != "" || u.RawQuery != "" ||
+		u.Fragment != "" || u.ForceQuery {
 		return fmt.Errorf("must be an absolute HTTPS origin with no userinfo, path, query, or fragment")
 	}
 	h := u.Host
@@ -949,12 +982,17 @@ func validDNSHost(h string) bool {
 			return false
 		}
 		for _, r := range label {
-			if !(r >= 'A' && r <= 'Z' || r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-') {
+			if !isDNSLabelRune(r) {
 				return false
 			}
 		}
 	}
 	return true
+}
+
+func isDNSLabelRune(r rune) bool {
+	return (r >= 'A' && r <= 'Z') || (r >= 'a' && r <= 'z') ||
+		(r >= '0' && r <= '9') || r == '-'
 }
 
 func hash20(parts ...string) string {
@@ -1002,7 +1040,8 @@ func WorkloadNames(mountPath string, values ...string) (policy, entity string) {
 	default:
 		return "", ""
 	}
-	return WorkloadPolicyName(RoleHash(mountPath, roleName)), WorkloadEntityName(WorkloadHash(mountPath, namespace, serviceAccount))
+	return WorkloadPolicyName(RoleHash(mountPath, roleName)),
+		WorkloadEntityName(WorkloadHash(mountPath, namespace, serviceAccount))
 }
 
 func WorkloadNamesForRole(mountPath, roleName, namespace, serviceAccount string) (policy, entity string) {

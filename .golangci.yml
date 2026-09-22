@@ -1,0 +1,29 @@
+version: "2"
+
+run:
+  timeout: 5m
+
+linters:
+  # Keep the set explicit so a golangci-lint upgrade cannot silently add a
+  # new required check. The version of the tool is pinned in CI.
+  default: none
+  enable:
+    - errcheck
+    - govet
+    - ineffassign
+    - lll
+    - staticcheck
+    - unused
+
+  settings:
+    lll:
+      line-length: 120
+      tab-width: 1
+
+formatters:
+  enable:
+    - gofmt
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
