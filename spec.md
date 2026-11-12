@@ -1451,7 +1451,7 @@ Git.
 | --- | --- | --- |
 | `sys/auth` | `read` | Inspect auth mount types and accessors |
 | `sys/mounts` | `read` | Verify existing KV-v2 mounts without secret-data access |
-| `sys/auth/<kubernetes>` | `create`, `read`, `sudo` | Enable and inspect only configured Kubernetes auth mounts; never grant `delete` |
+| `sys/auth/<kubernetes>` | `create`, `read`, `update`, `sudo` | Enable and inspect only configured Kubernetes auth mounts; never grant `delete` |
 | `auth/<oidc>/config` | `read` | Check administrator-owned OIDC Configuration; never write it |
 | `auth/<kubernetes>/config` | `create`, `read`, `update` | Reconcile VAO-managed Kubernetes Configuration |
 | `sys/auth/<oidc>/tune` | `read`, `update`, `sudo`, with `allowed_parameters` below | Read and reconcile only the four VAO-managed OIDC Method Options in section 7.3 |

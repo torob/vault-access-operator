@@ -295,7 +295,7 @@ the applicable read-only checks before its first Vault write.
    The operator takes the Vault API origin from the document (`vault.apiAddress`,
    or else `vault.address`), not from `VAULT_ADDR`. Replace the example
    `hostAliases` with networking appropriate for your cluster.
-   The currently pinned image is `ghcr.io/torob/vault-access-operator:v0.2.0`;
+   The currently pinned image is `ghcr.io/torob/vault-access-operator:v0.3.0`;
    choose a released version documented in [releasing.md](releasing.md).
 3. Create the namespace and ConfigMap RBAC first:
 
@@ -482,9 +482,9 @@ fallback name or restore a completed revocation automatically.
   port in the address is the Service port, and that a NetworkPolicy allows egress
   from the operator pod to the Vault pods and to DNS. The error
   `http: server gave HTTP response to HTTPS client` means the address uses `https`
-  but the Vault listener serves plain HTTP. The error
-  `Client sent an HTTP request to an HTTPS server` means the address uses `http`
-  but the Vault listener uses TLS. Change the scheme to match the listener.
+  but the Vault listener serves plain HTTP. The error `read: connection reset by
+  peer` on an `http` address can mean that the Vault listener uses TLS. Change the
+  scheme to match the listener.
 - **OIDC login redirects to the wrong host:** the callback still comes from
   `vault.address`. Change `vault.address`, not `vault.apiAddress`, and register the
   new callback at the provider.
