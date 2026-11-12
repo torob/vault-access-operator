@@ -150,3 +150,118 @@ func TestParserRejectsInvalidTypesAndUnknownFields(t *testing.T) {
 		t.Fatalf("custom tag error = %v", err)
 	}
 }
+
+func withAPIAddress(value string) string {
+	return strings.Replace(
+		validDocument, "address: https://vault.example.test:8443",
+		"address: https://vault.example.test:8443\n  apiAddress: "+value, 1,
+	)
+}
+
+func TestAPIAddressAccepted(t *testing.T) {
+	for _, address := range []string{
+		"https://vault-active.vault.svc:8200",
+		"https://vault.internal.example.test:8200",
+		"https://10.0.0.5:8200",
+		"http://vault-active.vault.svc:8200",
+		"http://vault-active.vault.svc",
+		"http://vault-active.vault.svc.cluster.local:8200",
+	} {
+		c, err := ParseAndValidate([]byte(withAPIAddress(address)))
+		if err != nil {
+			t.Fatalf("apiAddress %q: %v", address, err)
+		}
+		if c.Vault.APIAddress != address || c.Vault.EffectiveAPIAddress() != address {
+			t.Fatalf("apiAddress %q was not kept: %+v", address, c.Vault)
+		}
+	}
+}
+
+func TestAPIAddressRejected(t *testing.T) {
+	for _, tc := range []struct{ name, address string }{
+		{"http external host", "http://vault.example.test:8200"},
+		{"http two-label host", "http://vault.vault:8200"},
+		{"http IPv4", "http://10.0.0.5:8200"},
+		{"http IPv6", `"http://[::1]:8200"`},
+		{"http with path", "http://vault.vault.svc:8200/"},
+		{"http with query", `"http://vault.vault.svc:8200?x=1"`},
+		{"http with userinfo", "http://user@vault.vault.svc:8200"},
+		{"http with bad port", "http://vault.vault.svc:99999"},
+		{"uppercase HTTP", "HTTP://vault.vault.svc:8200"},
+		{"uppercase HTTPS", "HTTPS://vault.example.test"},
+		{"https with path", "https://vault.example.test/v1"},
+		{"other scheme", "ftp://vault.vault.svc"},
+		{"explicit empty", `""`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := ParseAndValidate([]byte(withAPIAddress(tc.address)))
+			if err == nil || !strings.Contains(err.Error(), "vault.apiAddress") {
+				t.Fatalf("apiAddress %q error = %v, want a vault.apiAddress error", tc.address, err)
+			}
+		})
+	}
+	null := withAPIAddress("null")
+	if _, err := ParseAndValidate([]byte(null)); err == nil || !strings.Contains(err.Error(), "null") {
+		t.Fatalf("null apiAddress error = %v", err)
+	}
+}
+
+func TestAddressStaysHTTPSOnly(t *testing.T) {
+	// apiAddress relaxes only its own rule. vault.address is the UI origin.
+	for _, address := range []string{"http://vault.vault.svc:8200", "http://vault.example.test"} {
+		doc := strings.Replace(validDocument, "https://vault.example.test:8443", address, 1)
+		if _, err := ParseAndValidate([]byte(doc)); err == nil || !strings.Contains(err.Error(), "vault.address") {
+			t.Fatalf("address %q error = %v, want a vault.address error", address, err)
+		}
+	}
+}
+
+func TestEffectiveAPIAddressDefaultsToAddress(t *testing.T) {
+	c, err := ParseAndValidate([]byte(validDocument))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Vault.APIAddress != "" {
+		t.Fatalf("APIAddress = %q, want empty", c.Vault.APIAddress)
+	}
+	if got, want := c.Vault.EffectiveAPIAddress(), "https://vault.example.test:8443"; got != want {
+		t.Fatalf("EffectiveAPIAddress() = %q, want %q", got, want)
+	}
+}
+
+func TestCallbackIgnoresAPIAddress(t *testing.T) {
+	c, err := ParseAndValidate([]byte(withAPIAddress("http://vault-active.vault.svc:8200")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := CallbackURL(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "https://vault.example.test:8443/ui/vault/auth/oidc/oidc/callback"; got != want {
+		t.Fatalf("callback = %q, want %q", got, want)
+	}
+}
+
+func TestIsServiceHost(t *testing.T) {
+	for host, want := range map[string]bool{
+		"vault.vault.svc":                      true,
+		"vault-active.vault.svc.cluster.local": true,
+		"a.b.svc.example":                      true,
+		"vault.vault":                          false,
+		"vault.vault.svc.":                     false,
+		".vault.svc":                           false,
+		"vault..svc":                           false,
+		"Vault.vault.svc":                      false,
+		"vault.vault.service":                  false,
+		"vault.vault.svc..local":               false,
+		"-vault.vault.svc":                     false,
+		"10.0.0.5":                             false,
+		"::1":                                  false,
+		"":                                     false,
+	} {
+		if got := IsServiceHost(host); got != want {
+			t.Errorf("IsServiceHost(%q) = %v, want %v", host, got, want)
+		}
+	}
+}

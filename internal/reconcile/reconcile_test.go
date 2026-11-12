@@ -363,3 +363,26 @@ func contains(xs []string, want string) bool {
 	}
 	return false
 }
+
+func TestCallbackComesFromAddressNotAPIAddress(t *testing.T) {
+	t.Setenv("KUBERNETES_SERVICE_HOST", "10.0.0.1")
+	t.Setenv("KUBERNETES_SERVICE_PORT", "443")
+	f := newReconcileFake()
+	d := testDocument()
+	d.Vault.APIAddress = "http://vault-active.vault.svc:8200"
+	if err := config.Validate(d); err != nil {
+		t.Fatalf("test document is invalid: %v", err)
+	}
+	if _, err := Reconcile(context.Background(), f, d, ""); err != nil {
+		t.Fatalf("Reconcile() error = %v", err)
+	}
+	role, ok := f.roleWrites["oidc/"+config.ManagedOIDCRole]
+	if !ok {
+		t.Fatal("OIDC role was not reconciled")
+	}
+	want := "https://vault.example.test:8443/ui/vault/auth/oidc/oidc/callback"
+	uris, _ := role["allowed_redirect_uris"].([]string)
+	if len(uris) != 1 || uris[0] != want {
+		t.Fatalf("allowed_redirect_uris = %v, want [%s]", role["allowed_redirect_uris"], want)
+	}
+}

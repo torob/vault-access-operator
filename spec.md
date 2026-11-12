@@ -150,6 +150,39 @@ characters are invalid. VAO rejects invalid input rather than normalizing or
 silently changing the derived callback. The actual Vault UI must be served at
 this origin.
 
+`vault.apiAddress` is optional. It is the origin that VAO uses for its own
+Vault API calls. When it is omitted, VAO calls the Vault API at
+`vault.address`. Use it when the external UI origin is not reachable from the
+operator pod, for example when Vault runs in the same cluster and VAO can reach
+it through a Kubernetes Service. The field never changes the derived OIDC
+callback: the callback always comes from `vault.address`. An explicit empty or
+null value is invalid; omit the field instead.
+
+`vault.apiAddress` follows every origin rule of `vault.address` above: an
+absolute URL with a nonempty DNS name or IP address and an optional valid TCP
+port, a bracketed IPv6 address, an exactly lowercase scheme, and no userinfo,
+path, query, fragment, whitespace, control character, or percent-encoded
+character. It differs in one way. Its scheme is `https`, or `http` only when the
+host is a Kubernetes Service name:
+
+- `<name>.<namespace>.svc`, or
+- `<name>.<namespace>.svc.<cluster domain>`.
+
+Every label of such a name must be a lowercase DNS-1123 label. `http` with an
+IP address, `localhost`, an external host, a name with fewer labels, or an
+uppercase scheme (`HTTP://`) is invalid. The Vault client repeats this check
+and refuses `http` for any other host. `vault.address` always stays HTTPS-only.
+
+> **Security note.** With an `http` `vault.apiAddress`, the bootstrap
+> ServiceAccount JWT and the Vault token that VAO receives cross the pod
+> network without encryption. Any party that can observe or change pod-network
+> traffic can capture them. Use `http` only when that network is trusted, for
+> example when the CNI or a service mesh encrypts pod traffic. VAO does not
+> check the `<cluster domain>` suffix against the real cluster domain, so a
+> name such as `vault.team.svc.example.com` also passes the check. Review every
+> change to this field. Prefer `https` whenever Vault has a certificate that VAO
+> trusts.
+
 `oidc.mountPath` and each `kubernetesAuth[].mountPath` are required paths
 relative to `auth/`. They may contain `/` between literal segments but may
 not begin or end with `/`. Segments must match `[A-Za-z0-9._-]+` and must not
@@ -1156,11 +1189,13 @@ Offline validation includes:
 
 - Strict YAML parsing: reject duplicate keys, missing required fields, unknown
   fields, invalid types, and unsupported configuration variants.
-- Validate `vault.address` as the exact HTTPS UI origin, auth mount paths and
-  Kubernetes role names under section 4.1, secret-backend mount paths, uniqueness,
-  segment-prefix conflicts, and exact `AccessRule.backend` references. Reject
-  OIDC discovery URL, OIDC client ID, or OIDC client-secret fields in the Git
-  document; those are administrator-configured Vault fields.
+- Validate `vault.address` as the exact HTTPS UI origin, the optional
+  `vault.apiAddress` as an HTTPS origin or an HTTP Kubernetes Service origin,
+  auth mount paths and Kubernetes role names under section 4.1, secret-backend
+  mount paths, uniqueness, segment-prefix conflicts, and exact
+  `AccessRule.backend` references. Reject OIDC discovery URL, OIDC client ID,
+  or OIDC client-secret fields in the Git document; those are
+  administrator-configured Vault fields.
 - Validate every AccessRule's nonempty `paths`, wildcard syntax, duplicate
   paths, literal-segment character set, and supported permissions. Reject
   Vault policy templates and confirm safe policy serialization.

@@ -52,6 +52,10 @@ document must be the exact external HTTPS origin of the Vault Web UI: a scheme,
 host, and optional port, with no path, query, fragment, userinfo, whitespace, or
 trailing slash. The operator derives the OIDC callback from this value.
 
+By default VAO also sends its own Vault API calls to `vault.address`. If the
+external UI origin is not reachable from the operator pod, set the optional
+`vault.apiAddress` (section 3.1). The callback still comes from `vault.address`.
+
 Create or verify every KV-v2 mount before reconciliation. VAO supports existing
 KV-v2 mounts only; it checks their mount metadata and refuses a missing or
 different engine type. The operator has no permission to read or mutate KV data or
@@ -140,6 +144,7 @@ inside its `access.yaml` key. A raw document has this shape:
 ```yaml
 vault:
   address: https://vault.example.test:8443
+  # apiAddress: http://vault-active.vault.svc:8200   # optional, see section 3.1
 
 secretBackends:
   - mountPath: kv
@@ -178,6 +183,25 @@ kubernetesAuth:
 ### 3.1 Top-level fields
 
 - `vault.address` is required and must pass the exact HTTPS-origin rules above.
+- `vault.apiAddress` is optional. It is the origin for the Vault API calls of the
+  operator. If you omit it, the operator uses `vault.address`. It never changes
+  the OIDC callback, which always comes from `vault.address`. It follows the same
+  origin rules as `vault.address`, with one difference: its scheme is `https`, or
+  `http` only for a Kubernetes Service host, `<name>.<namespace>.svc` or
+  `<name>.<namespace>.svc.<cluster domain>`. `http` with an IP address, an
+  external host, a path, or an uppercase scheme is invalid. An empty value is
+  invalid; omit the field instead. Example:
+
+  ```yaml
+  vault:
+    address: https://vault.example.test:8443
+    apiAddress: http://vault-active.vault.svc:8200
+  ```
+
+  **Security:** with `http`, the bootstrap ServiceAccount JWT and the Vault token
+  cross the pod network without encryption. Use `http` only when you trust that
+  network, for example when the CNI or a service mesh encrypts pod traffic.
+  Prefer `https`.
 - Each `secretBackends[].mountPath` is a complete, existing KV-v2 mount path. It
   is an exact reference: `secrets/core` must be referenced as `secrets/core`, not
   `core`. Internal `/` separators are allowed. Duplicate and segment-prefix
@@ -268,7 +292,9 @@ the applicable read-only checks before its first Vault write.
 2. Edit `deploy/deployment.yaml` for the target Vault origin and image. Set
    `VAULT_ADDR` to the same `vault.address` origin and keep `VAULT_CACERT` at
    `/etc/vao/ca/ca.crt` unless you also change the mount and environment together.
-   Replace the example `hostAliases` with networking appropriate for your cluster.
+   The operator takes the Vault API origin from the document (`vault.apiAddress`,
+   or else `vault.address`), not from `VAULT_ADDR`. Replace the example
+   `hostAliases` with networking appropriate for your cluster.
    The currently pinned image is `ghcr.io/torob/vault-access-operator:v0.2.0`;
    choose a released version documented in [releasing.md](releasing.md).
 3. Create the namespace and ConfigMap RBAC first:
@@ -310,13 +336,28 @@ The `run` flags in the checked-in Deployment are explicit and have these default
 ```
 
 The process reads its namespace from
-`/var/run/secrets/kubernetes.io/serviceaccount/namespace`; there is no namespace or
-polling-interval flag. If you use different names or
-paths, pass `--configmap-name` and `--configmap-key` as needed, and pass the three
+`/var/run/secrets/kubernetes.io/serviceaccount/namespace`; there is no namespace
+flag and no polling-interval flag. If you use different names or paths, pass
+`--configmap-name` and `--configmap-key` as needed, and pass the three
 bootstrap overrides (`--bootstrap-auth-mount`, `--bootstrap-role`, and
 `--bootstrap-token-file`) when changing bootstrap settings. Make the bootstrap
 role, projected token, and administrator policy agree with those settings. The
 bootstrap mount must not conflict with any configured OIDC or workload auth mount.
+
+#### Deployment notes for `vault.apiAddress`
+
+- **`VAULT_CACERT`:** the CA file is necessary only for `https`. VAO does not use
+  a CA file for an `http` `vault.apiAddress`. Keep the CA mount if you also use an
+  `https` origin that a public CA does not sign.
+- **Egress:** if a NetworkPolicy limits the operator pod, the egress rule must
+  reach the Vault pods, not only the Service. Kubernetes applies a NetworkPolicy
+  after it resolves a Service to pod addresses, so allow the Vault pod selector
+  (and its namespace) on the Vault container port. Allow DNS egress too. Check the
+  port of the Vault container: it can differ from the Service port in
+  `vault.apiAddress`.
+- **Service endpoints:** use a Service that selects the active Vault pod, for
+  example the `vault-active` Service of the Vault Helm chart, so that VAO talks to
+  the active node directly.
 
 ### 4.3 Update a revision
 
@@ -432,6 +473,21 @@ fallback name or restore a completed revocation automatically.
   policy with the endpoint table in [spec.md](../spec.md#112-bootstrap-authentication-and-privileges).
   In particular, it must not rely on KV permissions and must constrain OIDC tune
   parameters. Add only the exact configured auth paths before retrying.
+- **`vault.apiAddress` is rejected:** the error names `vault.apiAddress`. Use
+  `https`, or `http` with a Service host, `<name>.<namespace>.svc[.<cluster
+  domain>]`. An IP address, `localhost`, an external host, a path, or `HTTP://`
+  is invalid. Remove an empty `apiAddress:` line.
+- **Vault is not reachable through `vault.apiAddress`:** check that the Service
+  has ready endpoints (`kubectl get endpoints -n <namespace> <service>`), that the
+  port in the address is the Service port, and that a NetworkPolicy allows egress
+  from the operator pod to the Vault pods and to DNS. The error
+  `http: server gave HTTP response to HTTPS client` means the address uses `https`
+  but the Vault listener serves plain HTTP. The error
+  `Client sent an HTTP request to an HTTPS server` means the address uses `http`
+  but the Vault listener uses TLS. Change the scheme to match the listener.
+- **OIDC login redirects to the wrong host:** the callback still comes from
+  `vault.address`. Change `vault.address`, not `vault.apiAddress`, and register the
+  new callback at the provider.
 - **Auth-path conflict:** The bootstrap path, OIDC path, and workload paths may not
   be equal or segment-prefixes of one another. Change the Git path or the run flag
   and update the Vault/admin policy consistently.

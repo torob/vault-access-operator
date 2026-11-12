@@ -167,7 +167,7 @@ func reconcileRevision(
 	if err != nil {
 		return nil, err
 	}
-	vc, err := vault.NewAPIClient(d.Vault.Address, "")
+	vc, err := vault.NewAPIClient(d.Vault.EffectiveAPIAddress(), "")
 	if err != nil {
 		return nil, err
 	}

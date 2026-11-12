@@ -14,6 +14,8 @@ import (
 	"time"
 
 	api "github.com/hashicorp/vault/api"
+
+	"github.com/torob/vault-access-operator/internal/config"
 )
 
 type APIClient struct {
@@ -25,8 +27,9 @@ type APIClient struct {
 	aliasAccessors       map[string]string
 }
 
-// NewAPIClient constructs a Vault client from an exact HTTPS origin.  The
-// token is optional so callers can authenticate through Kubernetes first.
+// NewAPIClient constructs a Vault client from an exact origin.  The origin is
+// HTTPS, or HTTP for a Kubernetes Service host only.  The token is optional so
+// callers can authenticate through Kubernetes first.
 func NewAPIClient(address, token string) (*APIClient, error) {
 	u, err := url.Parse(address)
 	if err != nil || invalidOrigin(address, u) {
@@ -48,9 +51,18 @@ func NewAPIClient(address, token string) (*APIClient, error) {
 func NewClient(address, token string) (*APIClient, error) { return NewAPIClient(address, token) }
 
 func invalidOrigin(raw string, u *url.URL) bool {
-	if u == nil || u.Scheme != "https" || u.Host == "" || u.Hostname() == "" ||
+	if u == nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.Hostname() == "" ||
 		u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" ||
 		strings.Contains(raw, "%") {
+		return true
+	}
+	// url.Parse lowercases the scheme, so check the raw text for an exact one.
+	if !strings.HasPrefix(raw, u.Scheme+"://") {
+		return true
+	}
+	// Plain HTTP carries the bootstrap JWT and the Vault token without
+	// encryption. Allow it only inside the cluster, for a Service host.
+	if u.Scheme == "http" && !config.IsServiceHost(u.Hostname()) {
 		return true
 	}
 	for _, r := range raw {

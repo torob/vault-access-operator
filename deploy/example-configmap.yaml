@@ -7,6 +7,11 @@ data:
   access.yaml: |
     vault:
       address: https://vault.example.test:8443
+      # Optional. Origin for the Vault API calls of the operator, when the
+      # origin above is not reachable from the pod. Use https, or http for a
+      # Kubernetes Service host only. The OIDC callback still uses "address".
+      # With http, the bootstrap JWT and the Vault token are not encrypted.
+      # apiAddress: http://vault-active.vault.svc:8200
     secretBackends:
       - mountPath: kv
     oidc:

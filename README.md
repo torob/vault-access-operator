@@ -23,6 +23,21 @@ vault-access-operator run \
   --bootstrap-token-file=/var/run/secrets/vao/token
 ```
 
+By default VAO calls the Vault API at `vault.address`, which is also the Vault UI
+origin that derives the OIDC callback. If that origin is not reachable from the
+operator pod, set the optional `vault.apiAddress` for the API calls. It accepts
+`https`, or `http` for a Kubernetes Service host only. The callback still comes
+from `vault.address`:
+
+```yaml
+vault:
+  address: https://vault.example.test:8443
+  # apiAddress: http://vault-active.vault.svc:8200
+```
+
+With `http`, the bootstrap JWT and the Vault token cross the pod network without
+encryption. Use it only on a trusted network.
+
 The bootstrap Kubernetes auth role and policy are administrator-owned. The
 role must be bound to the operator ServiceAccount, use the `vault-access-operator`
 audience, and have an administrator policy limited to the control-plane

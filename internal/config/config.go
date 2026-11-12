@@ -39,7 +39,19 @@ type Config struct {
 type Document = Config
 
 type Vault struct {
+	// Address is the external Vault UI origin. It derives the OIDC callback.
 	Address string `yaml:"address" json:"address"`
+	// APIAddress is an optional origin for Vault API calls made by VAO. When
+	// it is empty, VAO uses Address. It never changes the OIDC callback.
+	APIAddress string `yaml:"apiAddress,omitempty" json:"apiAddress,omitempty"`
+}
+
+// EffectiveAPIAddress returns the origin that VAO uses for Vault API calls.
+func (v Vault) EffectiveAPIAddress() string {
+	if v.APIAddress != "" {
+		return v.APIAddress
+	}
+	return v.Address
 }
 
 type VaultConfig = Vault
@@ -133,7 +145,8 @@ type rawConfig struct {
 	KubernetesAuth []rawKubernetesAuthMount `yaml:"kubernetesAuth"`
 }
 type rawVault struct {
-	Address string `yaml:"address"`
+	Address    string `yaml:"address"`
+	APIAddress string `yaml:"apiAddress"`
 }
 type rawSecretBackend struct {
 	MountPath string `yaml:"mountPath"`
@@ -232,7 +245,7 @@ func ParseAndValidateFile(path string) (*Config, error) {
 var osReadFile = func(path string) ([]byte, error) { return os.ReadFile(path) }
 
 func convertRaw(r rawConfig) (*Config, error) {
-	c := &Config{Vault: Vault{Address: r.Vault.Address}}
+	c := &Config{Vault: Vault{Address: r.Vault.Address, APIAddress: r.Vault.APIAddress}}
 	for _, b := range r.SecretBackends {
 		c.SecretBackends = append(c.SecretBackends, SecretBackend(b))
 	}
@@ -434,6 +447,11 @@ func validateRequiredFields(root *yaml.Node) error {
 	if err := require(vaultNode, "vault", "address"); err != nil {
 		return err
 	}
+	// An omitted apiAddress means "use address". An explicit empty value is
+	// ambiguous, so it is an error.
+	if n := mappingValue(vaultNode, "apiAddress"); n != nil && n.Kind == yaml.ScalarNode && n.Value == "" {
+		return fieldError("vault.apiAddress", "must not be empty; omit the field to use vault.address")
+	}
 	backends := mappingValue(root, "secretBackends")
 	if backends.Kind != yaml.SequenceNode {
 		return fieldError("secretBackends", "must be a sequence")
@@ -559,6 +577,11 @@ func Validate(c *Config) error {
 	}
 	if err := ValidateVaultAddress(c.Vault.Address); err != nil {
 		return fieldError("vault.address", "%v", err)
+	}
+	if c.Vault.APIAddress != "" {
+		if err := ValidateVaultAPIAddress(c.Vault.APIAddress); err != nil {
+			return fieldError("vault.apiAddress", "%v", err)
+		}
 	}
 	backendSet := map[string]struct{}{}
 	backendPaths := make([]string, 0, len(c.SecretBackends))
@@ -904,18 +927,40 @@ func validateNameCollisions(c *Config) error {
 	return nil
 }
 
-func ValidateVaultAddress(address string) error {
+// ValidateVaultAddress checks vault.address. It accepts only an HTTPS origin.
+func ValidateVaultAddress(address string) error { return validateOrigin(address, false) }
+
+// ValidateVaultAPIAddress checks vault.apiAddress. It applies the rules of
+// ValidateVaultAddress. It also accepts http for a Kubernetes Service host.
+func ValidateVaultAPIAddress(address string) error { return validateOrigin(address, true) }
+
+func validateOrigin(address string, allowServiceHTTP bool) error {
 	if address == "" || hasBadText(address) || strings.ContainsAny(address, "%?#") {
 		return fmt.Errorf("must be an absolute HTTPS origin without whitespace or percent encoding")
 	}
-	if colon := strings.IndexByte(address, ':'); colon < 0 || address[:colon] != "https" {
+	scheme := ""
+	if colon := strings.IndexByte(address, ':'); colon >= 0 {
+		scheme = address[:colon]
+	}
+	switch {
+	case scheme == "https":
+	case scheme == "http" && allowServiceHTTP:
+	case allowServiceHTTP:
+		return fmt.Errorf("scheme must be exactly lowercase https, or http for a Kubernetes Service host")
+	default:
 		return fmt.Errorf("scheme must be exactly lowercase https")
 	}
 	u, err := url.Parse(address)
-	if err != nil || u.Scheme != "https" || u.Opaque != "" || u.User != nil ||
+	if err != nil || u.Scheme != scheme || u.Opaque != "" || u.User != nil ||
 		u.Host == "" || u.Path != "" || u.RawPath != "" || u.RawQuery != "" ||
 		u.Fragment != "" || u.ForceQuery {
-		return fmt.Errorf("must be an absolute HTTPS origin with no userinfo, path, query, or fragment")
+		return fmt.Errorf("must be an absolute %s origin with no userinfo, path, query, or fragment",
+			strings.ToUpper(scheme))
+	}
+	if scheme == "http" && !IsServiceHost(u.Hostname()) {
+		return fmt.Errorf(
+			"http is allowed only for a Kubernetes Service host (<name>.<namespace>.svc[.<cluster domain>])",
+		)
 	}
 	h := u.Host
 	if strings.HasPrefix(h, "[") {
@@ -958,6 +1003,43 @@ func ValidateVaultAddress(address string) error {
 	}
 	return nil
 }
+
+// IsServiceHost reports whether host is a Kubernetes Service DNS name of the
+// form <name>.<namespace>.svc or <name>.<namespace>.svc.<cluster domain>.
+// Every label must be a lowercase DNS-1123 label. An IP address, a trailing
+// dot, and a name with fewer labels are not Service hosts.
+func IsServiceHost(host string) bool {
+	if host == "" || len(host) > 253 {
+		return false
+	}
+	labels := strings.Split(host, ".")
+	if len(labels) < 3 || labels[2] != "svc" {
+		return false
+	}
+	for i, l := range labels {
+		if i == 2 {
+			continue
+		}
+		if !isDNS1123Label(l) {
+			return false
+		}
+	}
+	return true
+}
+
+func isDNS1123Label(l string) bool {
+	if l == "" || len(l) > 63 || l[0] == '-' || l[len(l)-1] == '-' {
+		return false
+	}
+	for _, r := range l {
+		isLower, isDigit := r >= 'a' && r <= 'z', r >= '0' && r <= '9'
+		if !isLower && !isDigit && r != '-' {
+			return false
+		}
+	}
+	return true
+}
+
 func validatePort(p string) error {
 	if p == "" {
 		return fmt.Errorf("port must be nonempty")
