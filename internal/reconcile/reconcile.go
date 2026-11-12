@@ -189,6 +189,11 @@ func Preflight(ctx context.Context, c vault.Client, d *config.Document, bootstra
 		return nil, fmt.Errorf("list ACL policies: %w", err)
 	}
 	for _, n := range pols {
+		// The bootstrap ACL allows reads only on vao-* policies (spec 11.2),
+		// and VAO acts only on those. List returns every name, so skip others.
+		if !vault.IsVAOName(n) {
+			continue
+		}
 		p, e := c.GetPolicy(ctx, n)
 		if e != nil {
 			return nil, fmt.Errorf("read ACL policy %q: %w", n, e)

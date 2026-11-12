@@ -488,6 +488,9 @@ fallback name or restore a completed revocation automatically.
 - **OIDC login redirects to the wrong host:** the callback still comes from
   `vault.address`. Change `vault.address`, not `vault.apiAddress`, and register the
   new callback at the provider.
+- **Permission denied reading a policy:** VAO reads only `vao-*` policies. The
+  bootstrap policy needs `list` on `sys/policies/acl` and `read` on
+  `sys/policies/acl/vao-*`; it needs no read on other policies.
 - **Auth-path conflict:** The bootstrap path, OIDC path, and workload paths may not
   be equal or segment-prefixes of one another. Change the Git path or the run flag
   and update the Vault/admin policy consistently.

@@ -364,6 +364,56 @@ func contains(xs []string, want string) bool {
 	return false
 }
 
+// restrictedPolicyReader models the bootstrap ACL: it lists every policy but
+// allows a read only on a vao-* policy. A read of any other name is an error.
+type restrictedPolicyReader struct {
+	*reconcileFake
+	reads []string
+}
+
+func (r *restrictedPolicyReader) GetPolicy(ctx context.Context, name string) (vault.Policy, error) {
+	r.reads = append(r.reads, name)
+	if !vault.IsVAOName(name) {
+		return vault.Policy{}, fmt.Errorf("permission denied reading policy %q", name)
+	}
+	return r.reconcileFake.GetPolicy(ctx, name)
+}
+
+func TestPreflightReadsOnlyVAOPolicies(t *testing.T) {
+	t.Setenv("KUBERNETES_SERVICE_HOST", "10.0.0.1")
+	t.Setenv("KUBERNETES_SERVICE_PORT", "443")
+	f := newReconcileFake()
+	f.policies["default"] = vault.Policy{Name: "default"}
+	f.policies["root"] = vault.Policy{Name: "root"}
+	f.policies["admin-vault-access-operator"] = vault.Policy{Name: "admin-vault-access-operator"}
+	f.policies["vao-user-stale"] = vault.Policy{Name: "vao-user-stale"}
+	c := &restrictedPolicyReader{reconcileFake: f}
+	d := testDocument()
+	if err := config.Validate(d); err != nil {
+		t.Fatalf("test document is invalid: %v", err)
+	}
+	if _, err := Reconcile(context.Background(), c, d, ""); err != nil {
+		t.Fatalf("Reconcile() error = %v", err)
+	}
+	for _, name := range c.reads {
+		if !vault.IsVAOName(name) {
+			t.Errorf("GetPolicy was called for non-VAO policy %q", name)
+		}
+	}
+	if !contains(c.reads, "vao-user-stale") {
+		t.Errorf("GetPolicy reads = %v, want the vao-user-stale read", c.reads)
+	}
+	// Unmanaged policies stay untouched, and the stale managed policy goes.
+	for _, name := range []string{"default", "root", "admin-vault-access-operator"} {
+		if _, ok := f.policies[name]; !ok {
+			t.Errorf("unmanaged policy %q was deleted", name)
+		}
+	}
+	if _, ok := f.policies["vao-user-stale"]; ok {
+		t.Error("stale vao-user-stale policy was not deleted")
+	}
+}
+
 func TestCallbackComesFromAddressNotAPIAddress(t *testing.T) {
 	t.Setenv("KUBERNETES_SERVICE_HOST", "10.0.0.1")
 	t.Setenv("KUBERNETES_SERVICE_PORT", "443")

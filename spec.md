@@ -1465,6 +1465,9 @@ Git.
 | `identity/entity/id/*` | `read`, `update`, `delete` | Inspect, rename, reconcile, and conditionally delete live entities by Vault ID under section 8.4 |
 | `identity/entity-alias/id/*` | `read`, `update`, `delete` | Inspect and conditionally remove aliases by Vault ID within the current mount scope |
 
+VAO lists every ACL policy name but reads the document of a `vao-*` policy
+only. It never reads, writes, or deletes any other policy.
+
 The OIDC tune grant must constrain request parameters. The administrator uses
 this ACL stanza, with `<oidc>` replaced by the exact mount path, and grants no
 broader rule that would bypass it:
