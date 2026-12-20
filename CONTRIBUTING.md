@@ -5,7 +5,7 @@
 Go source is formatted with the `gofmt` version shipped with the Go version in
 `go.mod`. A change is ready to submit only when it is `gofmt`-clean, passes
 `go vet`, passes the package tests, and passes the checked-in
-`.golangci.yml` configuration. Use `golangci-lint` v2.13.2 locally to match CI.
+`.golangci.yml` configuration. Use `golangci-lint` v2.16.0 locally to match CI.
 Go source lines must be at most 120 characters; the `lll` check enforces this.
 
 The policy covers every Go file in the repository, including tests. Markdown

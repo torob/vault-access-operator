@@ -18,7 +18,7 @@ import (
 	"unicode"
 
 	"github.com/torob/vault-access-operator/internal/policy"
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v4"
 )
 
 const (
@@ -136,7 +136,7 @@ const (
 	PermissionDestroyAll       = "destroy-all"
 )
 
-// raw* types deliberately keep durations as strings. yaml.v3 does not parse
+// raw* types deliberately keep durations as strings. go-yaml does not parse
 // duration strings into time.Duration (an integer alias) by itself.
 type rawConfig struct {
 	Vault          rawVault                 `yaml:"vault"`
