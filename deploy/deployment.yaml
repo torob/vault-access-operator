@@ -23,7 +23,7 @@ spec:
             - zitadel.e2e.test
       containers:
         - name: operator
-          image: ghcr.io/torob/vault-access-operator:v0.3.0
+          image: ghcr.io/torob/vault-access-operator:v0.3.1
           imagePullPolicy: IfNotPresent
           args:
             - run

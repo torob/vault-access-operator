@@ -295,7 +295,7 @@ the applicable read-only checks before its first Vault write.
    The operator takes the Vault API origin from the document (`vault.apiAddress`,
    or else `vault.address`), not from `VAULT_ADDR`. Replace the example
    `hostAliases` with networking appropriate for your cluster.
-   The currently pinned image is `ghcr.io/torob/vault-access-operator:v0.3.0`;
+   The currently pinned image is `ghcr.io/torob/vault-access-operator:v0.3.1`;
    choose a released version documented in [releasing.md](releasing.md).
 3. Create the namespace and ConfigMap RBAC first:
 
